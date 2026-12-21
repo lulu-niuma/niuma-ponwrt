@@ -35,7 +35,7 @@ ln -sfn "$ARGON" "$TREE/package/luci-theme-argon"
 ./scripts/feeds update packages luci passwall_packages passwall_luci
 cp "$P/port/host-patches/190-ttyd-foreign-uv-loop.patch" feeds/packages/utils/ttyd/patches/
 for change in 191-ttyd-package-defaults.patch 194-samba4-share-defaults.patch \
-    195-openvswitch-crc32c.patch 196-batman-native-cfg8026.patch; do
+    195-openvswitch-crc32c.patch 196-batman-native-cfg80211.patch; do
     defaults="$P/port/host-patches/$change"
     git -C feeds/packages apply --reverse --check "$defaults" 2>/dev/null || git -C feeds/packages apply "$defaults"
 done

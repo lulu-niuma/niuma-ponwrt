@@ -36,6 +36,21 @@ if [ -x /usr/lib/llvm-18/bin/clang ] && [ -x /usr/lib/llvm-18/bin/llc ] &&
     printf '%s\n' CONFIG_DEVEL=y CONFIG_BPF_TOOLCHAIN_HOST=y 'CONFIG_BPF_TOOLCHAIN_HOST_PATH="/usr/lib/llvm-18"' >> .config
 fi
 make defconfig
+# Do not silently produce a base image when the selected NiuMa profile is incomplete.
+if [ "${TYFZA1_CONFIG:-}" = configs/tyfza1-passwall1-xray.config ]; then
+    for package in luci-app-passwall luci-i18n-passwall-zh-cn xray-core; do
+        grep -qx "CONFIG_PACKAGE_$package=y" .config || {
+            echo "NiuMa required package lost after defconfig: $package" >&2
+            exit 1
+        }
+    done
+    for package in sing-box haproxy shadowsocks-rust-sslocal shadowsocks-rust-ssserver shadowsocksr-libev-ssr-local shadowsocksr-libev-ssr-redir; do
+        if grep -qx "CONFIG_PACKAGE_$package=y" .config; then
+            echo "NiuMa unexpected duplicate package: $package" >&2
+            exit 1
+        fi
+    done
+fi
 for package in luci-app-tyfza1-pon luci-theme-argon luci-i18n-argon-config-zh-cn; do
     grep -qx "CONFIG_PACKAGE_$package=y" .config || {
         echo "Required firmware package missing after defconfig: $package" >&2

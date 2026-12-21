@@ -156,6 +156,40 @@ jobs:
         run: |
           sudo apt-get install -y squashfs-tools
           python3 scripts/verify_niuma_artifact.py artifacts/release | tee artifacts/release/niuma-offline-acceptance.json
+      - name: Export standalone NiuMa ImageBuilder
+        if: ${{ inputs.config_file == 'configs/tyfza1-passwall1-xray.config' }}
+        run: |
+          set -euo pipefail
+          tree=sources/openwrt
+          grep -Fx CONFIG_IB=y "$tree/.config"
+          grep -Fx CONFIG_IB_STANDALONE=y "$tree/.config"
+          grep -Fx CONFIG_SIGNATURE_CHECK=y "$tree/.config"
+          mkdir -p artifacts/imagebuilder
+          mapfile -t builders < <(find "$tree/bin/targets/rtl9617c/generic" -maxdepth 1 -name '*imagebuilder*.tar.zst' -type f)
+          test "${#builders[@]}" = 1
+          tar --zstd -tf "${builders[0]}" > artifacts/imagebuilder/archive-members.txt
+          if grep -E '(^|/)(dev\.key|key-build(\.pem)?|local-private-key\.pem|[^/]*private[^/]*\.pem)$' artifacts/imagebuilder/archive-members.txt; then
+            echo 'Unexpected private key in builder archive; refusing upload' >&2
+            exit 1
+          fi
+          cp "${builders[0]}" artifacts/imagebuilder/imagebuilder.tar.zst
+          mapfile -t manifests < <(find "$tree/bin/targets/rtl9617c/generic" -maxdepth 1 -name '*tianyi_tyfza1.manifest' -type f)
+          test "${#manifests[@]}" = 1
+          cp "${manifests[0]}" artifacts/imagebuilder/original.manifest
+          # Runtime files are not contained in the standard ImageBuilder package archive.
+          # Export only the common firmware and repository PON defaults, never device data.
+          test -z "$(find "$tree/files/lib/firmware/realtek" -type l -o -name '*calibration.bin')"
+          cmp "$tree/files/etc/config/pon" port/overlay/target/linux/rtl9617c/base-files/etc/config/pon
+          tar -czf artifacts/imagebuilder/common-runtime.tar.gz -C "$tree/files" lib/firmware/realtek etc/config/pon
+          git rev-parse HEAD > artifacts/imagebuilder/source-commit.txt
+          (cd artifacts/imagebuilder && sha256sum imagebuilder.tar.zst common-runtime.tar.gz original.manifest source-commit.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ success() && inputs.config_file == 'configs/tyfza1-passwall1-xray.config' }}
+        with:
+          name: tyfza1-imagebuilder-test
+          path: artifacts/imagebuilder/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

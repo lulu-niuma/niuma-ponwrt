@@ -24,7 +24,8 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 concurrency:
   group: firmware-${{ inputs.release_tag || github.ref_name }}

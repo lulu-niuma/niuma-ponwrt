@@ -30,7 +30,8 @@ def magic(path, expected):
     with path.open("rb") as stream:
         require(stream.read(4) == expected, f"Bad file magic: {path.name}")
 
-def verify(out):
+def verify(out, profile='passwall1-xray'):
+    require(profile in ('baseline', 'passwall1-xray'), 'Unknown profile')
     for name in (*FILES, "SHA256SUMS", "kernel.itb", "rootfs.squashfs"):
         path = out / name
         require(path.is_file() and path.stat().st_size > 0, f"Missing/empty {name}")
@@ -53,24 +54,33 @@ def verify(out):
         for member_name, expected in ((f"{BOARD}/kernel", kernel), (f"{BOARD}/root", rootfs)):
             members = [m for m in tar.getmembers() if m.name == member_name]
             require(len(members) == 1 and members[0].isreg(), f"Missing/duplicate/non-file {member_name}")
-            require(members[0].size == expected.stat().st_size, f"Wrong member size: {member_name}")
-            with tar.extractfile(members[0]) as stream:
-                require(digest(stream) == file_digest(expected), f"Image member mismatch: {member_name}")
+            # The pinned OpenWrt sysupgrade-tar.sh pads SquashFS to 1024-byte
+            # boundaries using dd conv=sync; the padding must be all zero.
+            size = expected.stat().st_size
+            padding = (-size) % 1024 if expected == rootfs else 0
+            require(members[0].size in (size, size + padding), f"Wrong member size: {member_name}")
+            with tar.extractfile(members[0]) as stream, expected.open("rb") as original:
+                while block := original.read(1024 * 1024):
+                    require(stream.read(len(block)) == block, f"Image member mismatch: {member_name}")
+                require(stream.read() == bytes(members[0].size - size), f"Nonzero image padding: {member_name}")
         control = tar.getmember(f"{BOARD}/CONTROL")
         require(control.isreg() and control.size <= 4096, "Invalid board CONTROL")
         with tar.extractfile(control) as stream:
             require(b"BOARD=tianyi_tyfza1" in stream.read().splitlines(), "Wrong board identity")
     listing = subprocess.run(["unsquashfs", "-ls", str(rootfs)], check=True, capture_output=True, text=True).stdout
     paths = {line.removeprefix("squashfs-root/") for line in listing.splitlines() if line.startswith("squashfs-root/")}
-    for name in ("usr/bin/xray", "etc/init.d/passwall", "usr/share/passwall/app.sh"):
-        require(name in paths, f"Required runtime file missing: {name}")
-    require(any(p.endswith("/i18n/passwall.zh-cn.lmo") for p in paths), "Missing PassWall Chinese translation")
-    for name in ("usr/bin/sing-box", "usr/bin/haproxy", "usr/bin/sslocal", "usr/bin/ssserver", "usr/bin/ssr-local", "usr/bin/ssr-redir"):
-        require(name not in paths, f"Unexpected duplicate/optional proxy component: {name}")
+    if profile == 'passwall1-xray':
+        for name in ("usr/bin/xray", "etc/init.d/passwall", "usr/share/passwall/app.sh"):
+            require(name in paths, f"Required runtime file missing: {name}")
+        require(any(p.endswith("/i18n/passwall.zh-cn.lmo") for p in paths), "Missing PassWall Chinese translation")
+        for name in ("usr/bin/sing-box", "usr/bin/haproxy", "usr/bin/sslocal", "usr/bin/ssserver", "usr/bin/ssr-local", "usr/bin/ssr-redir"):
+            require(name not in paths, f"Unexpected duplicate/optional proxy component: {name}")
+    else:
+        require('usr/bin/xray' not in paths and 'etc/init.d/passwall' not in paths, 'Baseline unexpectedly includes proxy profile')
     return {
         "result": "offline-checks-passed",
         "board": "tianyi_tyfza1",
-        "profile": "passwall1-xray",
+        "profile": profile,
         "kernel_bytes": kernel.stat().st_size,
         "kernel_loader_limit_bytes": KERNEL_LIMIT,
         "rootfs_bytes": rootfs.stat().st_size,
@@ -84,5 +94,6 @@ def verify(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact_dir", type=Path)
+    parser.add_argument("--profile", choices=("baseline", "passwall1-xray"), default="passwall1-xray")
     args = parser.parse_args()
-    print(json.dumps(verify(args.artifact_dir), ensure_ascii=False, indent=2))
+    print(json.dumps(verify(args.artifact_dir, args.profile), ensure_ascii=False, indent=2))

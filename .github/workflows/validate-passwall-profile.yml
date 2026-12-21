@@ -7,6 +7,10 @@ on:
       - 'configs/feeds.conf'
       - 'configs/tyfza1-passwall1-xray.config'
       - 'scripts/prepare_luci_feeds.sh'
+      - 'scripts/verify_niuma_artifact.py'
+      - 'scripts/test_verify_niuma_artifact.py'
+      - 'port/scripts/build.sh'
+      - '.github/workflows/build-release.yml'
       - '.github/workflows/validate-passwall-profile.yml'
   workflow_dispatch:
 permissions:
@@ -39,3 +43,8 @@ jobs:
           assert len(keys) == len(set(keys)), "duplicate config keys"
           print("PassWall 1 + Xray-only profile validated")
           PY
+      - name: Test offline artifact acceptance
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools
+          python3 scripts/test_verify_niuma_artifact.py

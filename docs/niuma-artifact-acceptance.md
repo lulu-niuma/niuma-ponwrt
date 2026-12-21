@@ -25,3 +25,7 @@ The branch now has a separate Resolve TYFZA1 package dependencies workflow (.git
 ## 2026-12-21 preflight result
 
 Run 50825112256 completed successfully. The actual resolved config includes PassWall, its Chinese translation, Xray, PON control, dnsmasq-full, ip-full, nft socket and tproxy modules; the six unwanted core/helper packages checked are not built-in. Initial feed scanning emitted dependency warnings, so this is a configuration result, not proof all packages compile. Artifact 17448775644 contains the resolved configuration and logs. The platform's independent artifact audit workflow is available at https://github.com/lulu-niuma/niuma-openwrt/actions/workflows/audit-tyfza1.yml; use the passwall-firmware target only after the original full run completes successfully. It does not trigger any firmware rebuild.
+
+## Baseline comparison
+
+The updated verifier accepts only the exact rootfs or its upstream 1024-byte zero padding and checks the baseline separately from the PassWall profile. Synthetic tests (10 total) passed in run https://github.com/lulu-niuma/niuma-ponwrt/actions/runs/50827388464 . The platform audit workflow now accepts compare-firmware; once both pinned full builds are successful, it downloads both outputs and reports actual kernel, rootfs and sysupgrade size differences. Actual comparison and on-device storage check remain pending. Do not rebuild solely for this comparison.

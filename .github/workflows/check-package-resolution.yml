@@ -40,6 +40,9 @@ jobs:
           sh scripts/prepare_luci_feeds.sh sources/openwrt 2>&1 | tee artifacts/feeds.log
           make -C sources/openwrt defconfig 2>&1 | tee artifacts/defconfig.log
           cp sources/openwrt/.config artifacts/resolved.config
+          grep -Fx CONFIG_IB=y artifacts/resolved.config
+          grep -Fx CONFIG_IB_STANDALONE=y artifacts/resolved.config
+          grep -Fx CONFIG_SIGNATURE_CHECK=y artifacts/resolved.config
           for package in luci-app-passwall luci-i18n-passwall-zh-cn xray-core luci-app-tyfza1-pon tyfza1-pon-control dnsmasq-full ip-full kmod-nft-tproxy kmod-nft-socket; do
             grep -Fx "CONFIG_PACKAGE_$package=y" artifacts/resolved.config
           done

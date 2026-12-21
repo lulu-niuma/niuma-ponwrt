@@ -11,13 +11,15 @@ import unittest
 from verify_niuma_artifact import BOARD, FILES, verify
 
 class ArtifactTests(unittest.TestCase):
-    def fixture(self, base, missing=None, extra=None):
+    def fixture(self, base, missing=None, extra=None, baseline=False, pad=None):
         out = base / "out"
         out.mkdir()
         root = base / "fs"
         root.mkdir()
         paths = ["usr/bin/xray", "etc/init.d/passwall", "usr/share/passwall/app.sh",
                  "usr/lib/lua/luci/i18n/passwall.zh-cn.lmo"]
+        if baseline:
+            paths = ['etc/openwrt_release']
         if extra:
             paths.append(extra)
         for name in paths:
@@ -28,11 +30,17 @@ class ArtifactTests(unittest.TestCase):
             p.write_text("synthetic fixture\n")
         subprocess.run(["mksquashfs", str(root), str(out / "rootfs.squashfs"),
                         "-noappend", "-processors", "1", "-quiet"], check=True)
+        if pad is not None:
+            with (out / "rootfs.squashfs").open("ab") as stream:
+                stream.write(b"\x00")
+        image_root = (out / "rootfs.squashfs").read_bytes()
+        if pad is not None:
+            image_root += bytes([pad]) * ((-len(image_root)) % 1024)
         (out / "kernel.itb").write_bytes(b"\xd0\x0d\xfe\xedfixture")
         with tarfile.open(out / "sysupgrade.bin", "w") as tar:
             for name, data in [("CONTROL", b"BOARD=tianyi_tyfza1\n"),
                                ("kernel", (out / "kernel.itb").read_bytes()),
-                               ("root", (out / "rootfs.squashfs").read_bytes())]:
+                               ("root", image_root)]:
                 member = tarfile.TarInfo(f"{BOARD}/{name}")
                 member.size = len(data)
                 tar.addfile(member, io.BytesIO(data))
@@ -48,6 +56,28 @@ class ArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = self.fixture(Path(d))
             self.assertEqual(verify(out)["result"], "offline-checks-passed")
+
+    def test_baseline(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.fixture(Path(d), baseline=True)
+            self.assertEqual(verify(out, "baseline")["profile"], "baseline")
+
+    def test_baseline_rejects_passwall(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.fixture(Path(d))
+            with self.assertRaisesRegex(ValueError, "Baseline unexpectedly"):
+                verify(out, "baseline")
+
+    def test_zero_padding(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.fixture(Path(d), pad=0)
+            self.assertEqual(verify(out)["result"], "offline-checks-passed")
+
+    def test_nonzero_padding(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.fixture(Path(d), pad=1)
+            with self.assertRaisesRegex(ValueError, "Nonzero image padding"):
+                verify(out)
 
     def test_missing_xray(self):
         with tempfile.TemporaryDirectory() as d:

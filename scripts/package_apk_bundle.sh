@@ -9,7 +9,7 @@ trap 'rm -rf "$stage"' EXIT
 repo=$stage/tyfza1-apk
 mkdir "$repo"
 (cd "$out" && sha256sum sysupgrade.bin) > "$repo/firmware.sha256"
-for feed in target base luci packages routing telephony video; do
+for feed in target base luci packages routing telephony video passwall_packages passwall_luci; do
 	case "$feed" in
 		target) src=$tree/bin/targets/rtl9617c/generic/packages ;;
 		*) src=$tree/bin/packages/aarch64_cortex-a55/$feed ;;
@@ -20,6 +20,7 @@ for feed in target base luci packages routing telephony video; do
 		continue
 	fi
 	mkdir "$repo/$feed"
+	test -s "$src/packages.adb"
 	cp "$src/packages.adb" "$@" "$repo/$feed/"
 	printf '/tmp/tyfza1-apk/%s/packages.adb\n' "$feed" >> "$repo/repositories.list"
 done

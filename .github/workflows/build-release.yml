@@ -48,6 +48,10 @@ jobs:
         run: |
           echo "::error::This branch is for build_only tests; do not publish a release."
           exit 1
+      - name: Require successful first custom firmware build before ImageBuilder export
+        if: ${{ inputs.config_file == 'configs/tyfza1-passwall1-xray.config' }}
+        run: |
+          gh api repos/lulu-niuma/niuma-ponwrt/actions/runs/50819566336 | jq -e '.head_sha == "d995ab0aa198038e32b9be583d4f98992cc4f5f5" and .status == "completed" and .conclusion == "success"'
       - name: Check release source
         if: ${{ !inputs.build_only }}
         run: |

@@ -176,13 +176,15 @@ jobs:
           mapfile -t manifests < <(find "$tree/bin/targets/rtl9617c/generic" -maxdepth 1 -name '*tianyi_tyfza1.manifest' -type f)
           test "${#manifests[@]}" = 1
           cp "${manifests[0]}" artifacts/imagebuilder/original.manifest
+          cp artifacts/release/kernel.itb artifacts/imagebuilder/original-kernel.itb
+          cp artifacts/release/rootfs.squashfs artifacts/imagebuilder/original-rootfs.squashfs
           # Runtime files are not contained in the standard ImageBuilder package archive.
           # Export only the common firmware and repository PON defaults, never device data.
           test -z "$(find "$tree/files/lib/firmware/realtek" -type l -o -name '*calibration.bin')"
           cmp "$tree/files/etc/config/pon" port/overlay/target/linux/rtl9617c/base-files/etc/config/pon
           tar -czf artifacts/imagebuilder/common-runtime.tar.gz -C "$tree/files" lib/firmware/realtek etc/config/pon
           git rev-parse HEAD > artifacts/imagebuilder/source-commit.txt
-          (cd artifacts/imagebuilder && sha256sum imagebuilder.tar.zst common-runtime.tar.gz original.manifest source-commit.txt > SHA256SUMS)
+          (cd artifacts/imagebuilder && sha256sum imagebuilder.tar.zst common-runtime.tar.gz original.manifest original-kernel.itb original-rootfs.squashfs source-commit.txt > SHA256SUMS)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: ${{ success() && inputs.config_file == 'configs/tyfza1-passwall1-xray.config' }}
         with:
